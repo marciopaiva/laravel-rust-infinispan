@@ -1,0 +1,6 @@
+/target
+Cargo.lock
+
+# Claude Code
+CLAUDE.md
+.claude/
