@@ -1,0 +1,141 @@
+//! Connection settings, read from the environment.
+
+use laravel::config::Env;
+
+/// How the client authenticates. The names match the SASL mechanisms the
+/// Infinispan server advertises.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaslMechanism {
+    /// `PLAIN`. Sends the password as is, so use it only over TLS.
+    Plain,
+    /// `SCRAM-SHA-512`. The server's default, and the default here.
+    ScramSha512,
+    /// `DIGEST-SHA-256`.
+    DigestSha256,
+}
+
+impl std::str::FromStr for SaslMechanism {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.to_ascii_uppercase().as_str() {
+            "PLAIN" => Ok(Self::Plain),
+            "SCRAM-SHA-512" => Ok(Self::ScramSha512),
+            "DIGEST-SHA-256" => Ok(Self::DigestSha256),
+            other => Err(format!(
+                "`{other}` is not one of PLAIN, SCRAM-SHA-512 or DIGEST-SHA-256"
+            )),
+        }
+    }
+}
+
+/// The settings every Infinispan store in the application shares: one
+/// client, so one set of connections, serves both the cache and the
+/// session driver.
+///
+/// The service provider reads it from the environment. An application may
+/// change it afterwards in `with_config` with
+/// `config.section_mut::<InfinispanConfig>()`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InfinispanConfig {
+    /// Seed servers as `host:port`, from `INFINISPAN_SERVERS`, separated by
+    /// commas. The client learns the rest of a cluster from them.
+    pub servers: Vec<String>,
+    /// From `INFINISPAN_USERNAME`. Without it the client does not
+    /// authenticate.
+    pub username: Option<String>,
+    /// From `INFINISPAN_PASSWORD`.
+    pub password: Option<String>,
+    /// From `INFINISPAN_SASL_MECHANISM`.
+    pub sasl_mechanism: SaslMechanism,
+    /// The cache the `infinispan` cache store uses, from `INFINISPAN_CACHE`.
+    /// Flushing the Laravel cache clears this whole cache, so give it a cache
+    /// of its own.
+    pub cache: String,
+    /// The cache the `infinispan` session driver uses, from
+    /// `INFINISPAN_SESSION_CACHE`. Keep it apart from [`cache`](Self::cache)
+    /// so a cache flush does not log every user out.
+    pub session_cache: String,
+    /// Whether to connect over TLS, from `INFINISPAN_TLS`.
+    pub tls: bool,
+    /// The name the seed server's certificate must carry, from
+    /// `INFINISPAN_TLS_SERVER_NAME`. Defaults to the first seed's host.
+    pub tls_server_name: Option<String>,
+    /// A PEM file with the CA certificates to trust, from
+    /// `INFINISPAN_TLS_CA`. Without it the operating system's trust store is
+    /// used.
+    pub tls_ca: Option<String>,
+}
+
+impl Default for InfinispanConfig {
+    fn default() -> Self {
+        Self {
+            servers: vec!["127.0.0.1:11222".to_owned()],
+            username: None,
+            password: None,
+            sasl_mechanism: SaslMechanism::ScramSha512,
+            cache: "laravel-cache".to_owned(),
+            session_cache: "laravel-sessions".to_owned(),
+            tls: false,
+            tls_server_name: None,
+            tls_ca: None,
+        }
+    }
+}
+
+impl InfinispanConfig {
+    /// Reads the settings from the environment, falling back to
+    /// [`Default`] for every variable that is not set.
+    #[must_use]
+    pub fn from_env(env: &Env) -> Self {
+        let defaults = Self::default();
+
+        Self {
+            servers: env
+                .get::<String>("INFINISPAN_SERVERS")
+                .map_or(defaults.servers, |servers| parse_servers(&servers)),
+            username: env.get("INFINISPAN_USERNAME"),
+            password: env.get("INFINISPAN_PASSWORD"),
+            sasl_mechanism: env
+                .get("INFINISPAN_SASL_MECHANISM")
+                .unwrap_or(defaults.sasl_mechanism),
+            cache: env.get("INFINISPAN_CACHE").unwrap_or(defaults.cache),
+            session_cache: env
+                .get("INFINISPAN_SESSION_CACHE")
+                .unwrap_or(defaults.session_cache),
+            tls: env.get("INFINISPAN_TLS").unwrap_or(defaults.tls),
+            tls_server_name: env.get("INFINISPAN_TLS_SERVER_NAME"),
+            tls_ca: env.get("INFINISPAN_TLS_CA"),
+        }
+    }
+}
+
+fn parse_servers(servers: &str) -> Vec<String> {
+    servers
+        .split(',')
+        .map(str::trim)
+        .filter(|server| !server.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn servers_are_split_on_commas_and_trimmed() {
+        assert_eq!(
+            parse_servers(" a:11222, b:11322 ,,"),
+            vec!["a:11222".to_owned(), "b:11322".to_owned()]
+        );
+    }
+
+    #[test]
+    fn sasl_mechanism_names_ignore_case() {
+        assert_eq!("plain".parse(), Ok(SaslMechanism::Plain));
+        assert_eq!("Scram-Sha-512".parse(), Ok(SaslMechanism::ScramSha512));
+        assert_eq!("DIGEST-SHA-256".parse(), Ok(SaslMechanism::DigestSha256));
+        assert!("GSSAPI".parse::<SaslMechanism>().is_err());
+    }
+}
