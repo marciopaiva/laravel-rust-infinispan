@@ -1,0 +1,124 @@
+# laravel-rust-infinispan
+
+[Infinispan](https://infinispan.org) cache and session drivers for
+[Laravel for Rust](https://laravel.com/rust), over the Hot Rod binary
+protocol.
+
+This is a community package. It is not affiliated with or endorsed by
+Laravel. It talks to Infinispan through
+[`hotrod-protocol`](https://crates.io/crates/hotrod-protocol), a pure Rust
+Hot Rod client, so there is no C library or JVM to install.
+
+## Install
+
+```shell
+cargo add laravel-rust-infinispan
+```
+
+Register the service provider in `src/app.rs`:
+
+```rust
+use laravel::Application;
+
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(laravel_rust_infinispan::InfinispanServiceProvider);
+    })
+```
+
+Then select the drivers in `.env`:
+
+```ini
+CACHE_STORE=infinispan
+SESSION_DRIVER=infinispan
+
+INFINISPAN_SERVERS=127.0.0.1:11222
+INFINISPAN_USERNAME=admin
+INFINISPAN_PASSWORD=secret
+```
+
+The provider adds a cache store named `infinispan`, registers the
+`infinispan` cache and session drivers, and binds one shared client that
+both use. Nothing connects until the first cache or session operation, so
+installing the provider costs nothing for an application that selects
+other drivers.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `INFINISPAN_SERVERS` | `127.0.0.1:11222` | Seed servers as `host:port`, separated by commas. The client discovers the rest of a cluster and routes each key to the node that owns it. |
+| `INFINISPAN_USERNAME` | not set | Without it, the client does not authenticate. |
+| `INFINISPAN_PASSWORD` | not set | Required when a username is set. |
+| `INFINISPAN_SASL_MECHANISM` | `SCRAM-SHA-512` | `SCRAM-SHA-512`, `DIGEST-SHA-256` or `PLAIN`. Use `PLAIN` only over TLS. |
+| `INFINISPAN_CACHE` | `laravel-cache` | The cache the cache store uses. |
+| `INFINISPAN_SESSION_CACHE` | `laravel-sessions` | The cache the session driver uses. |
+| `INFINISPAN_TLS` | `false` | Connect over TLS. |
+| `INFINISPAN_TLS_SERVER_NAME` | the first seed's host | The name the server certificate must carry. |
+| `INFINISPAN_TLS_CA` | not set | A PEM file with the CA certificates to trust. Without it, the operating system's trust store is used. |
+
+Both caches must exist on the server. Give each its own cache:
+`cache:flush` clears the whole cache store cache, and a shared cache would
+log every user out with it. A minimal server configuration:
+
+```xml
+<local-cache name="laravel-cache"/>
+<local-cache name="laravel-sessions"/>
+```
+
+Use `distributed-cache` instead of `local-cache` on a cluster.
+
+An application can change any setting after the environment is read:
+
+```rust
+use laravel_rust_infinispan::InfinispanConfig;
+
+Application::configure()
+    .with_config(|config, _| {
+        config.section_mut::<InfinispanConfig>().cache = "my-cache".to_owned();
+    })
+```
+
+## What is supported
+
+| Laravel feature | Supported | How |
+| --- | --- | --- |
+| `get`, `put`, `forget`, `flush` | Yes | Hot Rod `get`, `put` with a lifespan, `remove`, `clear` |
+| `add` | Yes | `putIfAbsent`, atomic on the server |
+| `increment`, `decrement` | Yes | A versioned read and a versioned replace, retried on conflict. The value keeps its expiry. |
+| `many`, `put_many` | Yes | `getAll`, `putAll` |
+| `touch` | Yes | A versioned replace with the new lifespan |
+| Rate limiting (`compare_and_swap`) | Yes | A versioned replace, or `putIfAbsent` for a missing key |
+| Atomic locks | Not yet | |
+| Sessions | Yes | Like the `redis` driver: each write sets the session lifetime as the lifespan, and a session destroyed during a request stays destroyed. |
+
+Values expire on the server, so neither the cache store nor the session
+driver needs pruning or garbage collection.
+
+Two details differ from the `redis` store:
+
+- Hot Rod lifespans count whole seconds, so a TTL with a fraction of a
+  second rounds up. A value never expires before its TTL.
+- Incrementing keeps a value's expiry by measuring the time left from the
+  creation time the server reports, against the application's clock. Clock
+  skew between the two moves that expiry by the same amount.
+
+## Testing
+
+```shell
+cargo test
+```
+
+The tests that need a real server are ignored by default. They run in CI
+against Infinispan 15.1 in Docker; run them locally the same way:
+
+```shell
+ci/infinispan/setup.sh
+cargo test --test live_server -- --ignored
+ci/infinispan/teardown.sh
+```
+
+## License
+
+Dual licensed under MIT or Apache-2.0, at your option. See `LICENSE-MIT`
+and `LICENSE-APACHE`.

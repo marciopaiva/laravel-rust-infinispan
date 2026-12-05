@@ -1,0 +1,296 @@
+//! The `infinispan` cache store.
+
+use std::time::{Duration, SystemTime};
+
+use hotrod_protocol::{Expiration, RemoteCache, VersionedResult, VersionedValue};
+use laravel::cache::Store;
+
+use crate::lifespan;
+
+/// How many times a read-modify-write operation retries when another
+/// writer changes the key between its read and its write.
+const MAX_ATTEMPTS: usize = 16;
+
+/// A Laravel cache store kept in one Infinispan cache.
+///
+/// Every value is written with a lifespan, so Infinispan expires it on its
+/// own and [`prune`](Store::prune) has nothing to do. Atomic operations
+/// (`add`, `increment`, `compare_and_swap`, `touch`) use Hot Rod's
+/// conditional and versioned writes. Atomic locks are not supported yet.
+#[derive(Clone)]
+pub struct InfinispanStore {
+    cache: RemoteCache,
+}
+
+impl std::fmt::Debug for InfinispanStore {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("InfinispanStore")
+            .finish_non_exhaustive()
+    }
+}
+
+impl InfinispanStore {
+    /// A store over `cache`. [`flush`](Store::flush) clears that whole
+    /// cache, so it should hold nothing but this store's values.
+    #[must_use]
+    pub const fn new(cache: RemoteCache) -> Self {
+        Self { cache }
+    }
+}
+
+impl Store for InfinispanStore {
+    async fn get(&self, key: &str) -> laravel::Result<Option<String>> {
+        self.cache
+            .get(key.as_bytes())
+            .await?
+            .map(|value| text(key, value))
+            .transpose()
+    }
+
+    async fn put(&self, key: &str, value: String, ttl: Duration) -> laravel::Result<()> {
+        self.cache
+            .put(
+                key.as_bytes(),
+                value.as_bytes(),
+                lifespan(ttl),
+                Expiration::Default,
+            )
+            .await?;
+        Ok(())
+    }
+
+    async fn add(&self, key: &str, value: String, ttl: Duration) -> laravel::Result<bool> {
+        Ok(self
+            .cache
+            .put_if_absent(
+                key.as_bytes(),
+                value.as_bytes(),
+                lifespan(ttl),
+                Expiration::Default,
+            )
+            .await?)
+    }
+
+    async fn increment(&self, key: &str, by: i64) -> laravel::Result<Option<i64>> {
+        for _ in 0..MAX_ATTEMPTS {
+            let Some(entry) = self.cache.get_with_version(key.as_bytes()).await? else {
+                return Ok(None);
+            };
+            let current = integer(key, &entry.value)?;
+            let next = current.checked_add(by).ok_or_else(|| {
+                laravel::Error::msg(format!(
+                    "incrementing the cached value of `{key}` by {by} overflows"
+                ))
+            })?;
+
+            match self
+                .cache
+                .replace_if_unmodified(
+                    key.as_bytes(),
+                    next.to_string().as_bytes(),
+                    entry.version,
+                    remaining_lifespan(&entry, SystemTime::now()),
+                    Expiration::Default,
+                )
+                .await?
+            {
+                VersionedResult::Success => return Ok(Some(next)),
+                VersionedResult::NotFound => return Ok(None),
+                VersionedResult::Stale => {}
+            }
+        }
+
+        Err(kept_changing(key))
+    }
+
+    async fn forget(&self, key: &str) -> laravel::Result<bool> {
+        Ok(self.cache.remove(key.as_bytes()).await?)
+    }
+
+    async fn flush(&self) -> laravel::Result<()> {
+        self.cache.clear().await?;
+        Ok(())
+    }
+
+    async fn compare_and_swap(
+        &self,
+        key: &str,
+        current: Option<&str>,
+        new: String,
+        ttl: Duration,
+    ) -> laravel::Result<bool> {
+        let Some(current) = current else {
+            return self.add(key, new, ttl).await;
+        };
+
+        let Some(entry) = self.cache.get_with_version(key.as_bytes()).await? else {
+            return Ok(false);
+        };
+        if entry.value != current.as_bytes() {
+            return Ok(false);
+        }
+
+        let result = self
+            .cache
+            .replace_if_unmodified(
+                key.as_bytes(),
+                new.as_bytes(),
+                entry.version,
+                lifespan(ttl),
+                Expiration::Default,
+            )
+            .await?;
+        Ok(result == VersionedResult::Success)
+    }
+
+    async fn touch(&self, key: &str, ttl: Duration) -> laravel::Result<bool> {
+        for _ in 0..MAX_ATTEMPTS {
+            let Some(entry) = self.cache.get_with_version(key.as_bytes()).await? else {
+                return Ok(false);
+            };
+
+            match self
+                .cache
+                .replace_if_unmodified(
+                    key.as_bytes(),
+                    &entry.value,
+                    entry.version,
+                    lifespan(ttl),
+                    Expiration::Default,
+                )
+                .await?
+            {
+                VersionedResult::Success => return Ok(true),
+                VersionedResult::NotFound => return Ok(false),
+                VersionedResult::Stale => {}
+            }
+        }
+
+        Err(kept_changing(key))
+    }
+
+    async fn many(&self, keys: &[String]) -> laravel::Result<Vec<Option<String>>> {
+        let mut found = self
+            .cache
+            .get_all(keys.iter().map(String::as_bytes))
+            .await?;
+
+        keys.iter()
+            .map(|key| {
+                found
+                    .remove(key.as_bytes())
+                    .map(|value| text(key, value))
+                    .transpose()
+            })
+            .collect()
+    }
+
+    async fn put_many(&self, values: Vec<(String, String)>, ttl: Duration) -> laravel::Result<()> {
+        self.cache
+            .put_all(values, lifespan(ttl), Expiration::Default)
+            .await?;
+        Ok(())
+    }
+}
+
+/// The lifespan that keeps an entry's current expiry when it is written
+/// again, since a Hot Rod write always sets a new one.
+///
+/// It is measured from the creation time the server reports, against this
+/// machine's clock, so clock skew between the two moves the expiry by the
+/// same amount. An entry with no creation time keeps its full lifespan.
+fn remaining_lifespan(entry: &VersionedValue, now: SystemTime) -> Expiration {
+    let (Expiration::Seconds(seconds), Some(created)) = (entry.lifespan, entry.created) else {
+        return entry.lifespan;
+    };
+
+    let expires = created + Duration::from_secs(seconds);
+    let remaining = expires.duration_since(now).unwrap_or(Duration::ZERO);
+    lifespan(remaining)
+}
+
+fn text(key: &str, value: Vec<u8>) -> laravel::Result<String> {
+    String::from_utf8(value).map_err(|_| {
+        laravel::Error::msg(format!(
+            "the cached value of `{key}` isn't UTF-8, so another client wrote it"
+        ))
+    })
+}
+
+fn integer(key: &str, value: &[u8]) -> laravel::Result<i64> {
+    std::str::from_utf8(value)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .ok_or_else(|| {
+            laravel::Error::msg(format!(
+                "the cached value of `{key}` isn't an integer, so it can't be incremented"
+            ))
+        })
+}
+
+fn kept_changing(key: &str) -> laravel::Error {
+    laravel::Error::msg(format!(
+        "the cached value of `{key}` kept changing while it was updated"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(lifespan: Expiration, created: Option<SystemTime>) -> VersionedValue {
+        VersionedValue {
+            value: b"1".to_vec(),
+            version: 1,
+            created,
+            lifespan,
+            last_used: None,
+            max_idle: Expiration::Default,
+        }
+    }
+
+    #[test]
+    fn lifespan_rounds_fractions_up() {
+        assert_eq!(lifespan(Duration::from_secs(60)), Expiration::Seconds(60));
+        assert_eq!(
+            lifespan(Duration::from_millis(60_001)),
+            Expiration::Seconds(61)
+        );
+        assert_eq!(lifespan(Duration::from_millis(1)), Expiration::Seconds(1));
+    }
+
+    #[test]
+    fn remaining_lifespan_keeps_the_original_expiry() {
+        let created = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        let now = created + Duration::from_secs(25);
+        let entry = entry(Expiration::Seconds(60), Some(created));
+
+        assert_eq!(remaining_lifespan(&entry, now), Expiration::Seconds(35));
+    }
+
+    #[test]
+    fn remaining_lifespan_never_reaches_zero() {
+        let created = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        let now = created + Duration::from_secs(90);
+        let entry = entry(Expiration::Seconds(60), Some(created));
+
+        assert_eq!(remaining_lifespan(&entry, now), Expiration::Seconds(1));
+    }
+
+    #[test]
+    fn remaining_lifespan_without_a_creation_time_keeps_the_lifespan() {
+        let entry = entry(Expiration::Seconds(60), None);
+
+        assert_eq!(
+            remaining_lifespan(&entry, SystemTime::now()),
+            Expiration::Seconds(60)
+        );
+    }
+
+    #[test]
+    fn integer_rejects_text() {
+        assert_eq!(integer("k", b"-42").ok(), Some(-42));
+        assert!(integer("k", b"forty-two").is_err());
+    }
+}

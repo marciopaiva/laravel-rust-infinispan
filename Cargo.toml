@@ -1,0 +1,19 @@
+[package]
+name = "laravel-rust-infinispan"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Infinispan cache and session drivers for Laravel for Rust, over the Hot Rod protocol"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/marciopaiva/laravel-rust-infinispan"
+readme = "README.md"
+keywords = ["laravel", "infinispan", "hotrod", "cache", "session"]
+categories = ["caching", "web-programming"]
+
+[dependencies]
+laravel-rust = { version = "0.2", default-features = false }
+hotrod-protocol = "0.8.2"
+tokio = { version = "1", features = ["fs", "net"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
