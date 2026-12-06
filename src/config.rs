@@ -56,6 +56,10 @@ pub struct InfinispanConfig {
     /// `INFINISPAN_SESSION_CACHE`. Keep it apart from [`cache`](Self::cache)
     /// so a cache flush does not log every user out.
     pub session_cache: String,
+    /// The cache the `infinispan` cache store keeps atomic locks in, from
+    /// `INFINISPAN_LOCK_CACHE`. Laravel keeps locks held across a cache
+    /// flush, so they need a cache apart from [`cache`](Self::cache).
+    pub lock_cache: String,
     /// Whether to connect over TLS, from `INFINISPAN_TLS`.
     pub tls: bool,
     /// The name the seed server's certificate must carry, from
@@ -76,6 +80,7 @@ impl Default for InfinispanConfig {
             sasl_mechanism: SaslMechanism::ScramSha512,
             cache: "laravel-cache".to_owned(),
             session_cache: "laravel-sessions".to_owned(),
+            lock_cache: "laravel-locks".to_owned(),
             tls: false,
             tls_server_name: None,
             tls_ca: None,
@@ -103,6 +108,9 @@ impl InfinispanConfig {
             session_cache: env
                 .get("INFINISPAN_SESSION_CACHE")
                 .unwrap_or(defaults.session_cache),
+            lock_cache: env
+                .get("INFINISPAN_LOCK_CACHE")
+                .unwrap_or(defaults.lock_cache),
             tls: env.get("INFINISPAN_TLS").unwrap_or(defaults.tls),
             tls_server_name: env.get("INFINISPAN_TLS_SERVER_NAME"),
             tls_ca: env.get("INFINISPAN_TLS_CA"),

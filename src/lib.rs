@@ -74,7 +74,7 @@ impl ServiceProvider for InfinispanServiceProvider {
 
         app.cache().extend(DRIVER, async |app, _definition| {
             let infinispan = app.resolve::<Infinispan>().await?;
-            Ok(InfinispanStore::new(infinispan.cache()))
+            Ok(InfinispanStore::new(infinispan.cache()).with_lock_cache(infinispan.lock_cache()))
         });
 
         app.sessions().extend(DRIVER, async |app| {

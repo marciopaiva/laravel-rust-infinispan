@@ -240,6 +240,127 @@ async fn flush_clears_the_whole_cache() {
 
 #[tokio::test]
 #[ignore = "needs a live Infinispan server"]
+async fn locks_stay_held_across_a_flush() {
+    let infinispan = infinispan().await;
+    let store = InfinispanStore::new(infinispan.client().cache("laravel-flush-test"))
+        .with_lock_cache(infinispan.lock_cache());
+    let name = key("flush-lock");
+
+    assert!(store.acquire_lock(&name, "owner", MINUTE).await.unwrap());
+    store.flush().await.unwrap();
+    assert_eq!(
+        store.lock_owner(&name).await.unwrap().as_deref(),
+        Some("owner")
+    );
+}
+
+fn store_with_locks(infinispan: &Infinispan) -> InfinispanStore {
+    InfinispanStore::new(infinispan.cache()).with_lock_cache(infinispan.lock_cache())
+}
+
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
+async fn a_lock_has_one_owner_until_it_is_released() {
+    let store = store_with_locks(&infinispan().await);
+    let name = key("lock");
+
+    assert_eq!(store.lock_owner(&name).await.unwrap(), None);
+    assert!(store.acquire_lock(&name, "first", MINUTE).await.unwrap());
+    assert!(!store.acquire_lock(&name, "second", MINUTE).await.unwrap());
+    assert_eq!(
+        store.lock_owner(&name).await.unwrap().as_deref(),
+        Some("first")
+    );
+
+    assert!(!store.release_lock(&name, "second").await.unwrap());
+    assert!(store.release_lock(&name, "first").await.unwrap());
+    assert!(!store.release_lock(&name, "first").await.unwrap());
+
+    assert!(store.acquire_lock(&name, "second", MINUTE).await.unwrap());
+    store.force_release_lock(&name).await.unwrap();
+    assert_eq!(store.lock_owner(&name).await.unwrap(), None);
+}
+
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
+async fn only_the_owner_refreshes_a_lock() {
+    let store = store_with_locks(&infinispan().await);
+    let name = key("refresh");
+
+    assert!(!store.refresh_lock(&name, "owner", MINUTE).await.unwrap());
+
+    assert!(
+        store
+            .acquire_lock(&name, "owner", Duration::from_secs(1))
+            .await
+            .unwrap()
+    );
+    assert!(!store.refresh_lock(&name, "other", MINUTE).await.unwrap());
+    assert!(store.refresh_lock(&name, "owner", MINUTE).await.unwrap());
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    assert_eq!(
+        store.lock_owner(&name).await.unwrap().as_deref(),
+        Some("owner")
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
+async fn an_abandoned_lock_expires() {
+    let store = store_with_locks(&infinispan().await);
+    let name = key("expire-lock");
+
+    assert!(
+        store
+            .acquire_lock(&name, "gone", Duration::from_secs(1))
+            .await
+            .unwrap()
+    );
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    assert!(store.acquire_lock(&name, "next", MINUTE).await.unwrap());
+    assert!(!store.release_lock(&name, "gone").await.unwrap());
+}
+
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
+async fn concurrent_acquires_have_one_winner() {
+    let store = store_with_locks(&infinispan().await);
+    let name = key("race");
+
+    let tasks: Vec<_> = (0..8)
+        .map(|owner| {
+            let (store, name) = (store.clone(), name.clone());
+            tokio::spawn(async move {
+                store
+                    .acquire_lock(&name, &owner.to_string(), MINUTE)
+                    .await
+                    .unwrap()
+            })
+        })
+        .collect();
+    let mut winners = 0;
+    for task in tasks {
+        winners += usize::from(task.await.unwrap());
+    }
+
+    assert_eq!(winners, 1);
+}
+
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
+async fn locks_fail_without_a_lock_cache() {
+    let store = InfinispanStore::new(infinispan().await.cache());
+
+    assert!(
+        store
+            .acquire_lock(&key("no-locks"), "owner", MINUTE)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
 async fn a_destroyed_session_stays_destroyed() {
     let store = InfinispanSessionStore::new(infinispan().await.session_cache());
     let id = key("session");
@@ -291,6 +412,24 @@ async fn the_cache_facade_uses_infinispan(app: Application) {
     let infinispan = app.resolve::<Infinispan>().await;
     let raw = infinispan.cache().get(prefixed.as_bytes()).await.unwrap();
     assert_eq!(raw.as_deref(), Some(&b"43"[..]));
+}
+
+#[laravel::test(app = common::create_live)]
+#[ignore = "needs a live Infinispan server"]
+async fn the_cache_lock_api_uses_infinispan(_app: Application) {
+    let name = key("facade-lock");
+    let first = laravel::cache::lock(&name, MINUTE).unwrap();
+    let second = laravel::cache::lock(&name, MINUTE).unwrap();
+
+    assert!(first.acquire().await.unwrap());
+    assert!(!second.acquire().await.unwrap());
+    assert!(second.is_locked().await.unwrap());
+    assert!(!second.is_owned().await.unwrap());
+
+    assert!(first.release().await.unwrap());
+    let value = second.get(async || Ok(42)).await.unwrap();
+    assert_eq!(value, Some(42));
+    assert!(!second.is_locked().await.unwrap());
 }
 
 async fn remember(session: Session) -> &'static str {

@@ -6,6 +6,22 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Atomic locks, so `laravel::cache::lock` works on the `infinispan` store.
+  Locks live in their own cache, `INFINISPAN_LOCK_CACHE` (default
+  `laravel-locks`), because Laravel keeps locks held across a cache flush.
+  `InfinispanStore::with_lock_cache` and `Infinispan::lock_cache` set it
+  up outside the service provider.
+
+### Changed
+
+- **Breaking:** `InfinispanConfig` has a new public field, `lock_cache`. A
+  struct literal that does not end in `..Default::default()` needs it.
+- The server needs a third cache, `laravel-locks` by default, as soon as
+  the application takes a lock. Nothing else changes for an application
+  that never does.
+
 ## [0.1.0] - 2026-12-05
 
 ### Added

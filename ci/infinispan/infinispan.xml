@@ -11,6 +11,7 @@
            session driver at. -->
       <local-cache name="laravel-cache"/>
       <local-cache name="laravel-sessions"/>
+      <local-cache name="laravel-locks"/>
       <!-- Flushing clears a whole cache, so the flush test gets one of
            its own instead of clearing values other tests rely on. -->
       <local-cache name="laravel-flush-test"/>

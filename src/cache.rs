@@ -16,10 +16,17 @@ const MAX_ATTEMPTS: usize = 16;
 /// Every value is written with a lifespan, so Infinispan expires it on its
 /// own and [`prune`](Store::prune) has nothing to do. Atomic operations
 /// (`add`, `increment`, `compare_and_swap`, `touch`) use Hot Rod's
-/// conditional and versioned writes. Atomic locks are not supported yet.
+/// conditional and versioned writes.
+///
+/// Atomic locks need a second cache, given with
+/// [`with_lock_cache`](Self::with_lock_cache): Laravel keeps locks held
+/// across a [`flush`](Store::flush), which clears the value cache. A lock
+/// is an entry whose value is its owner and whose lifespan is the lock's
+/// duration, so an abandoned lock expires on its own.
 #[derive(Clone)]
 pub struct InfinispanStore {
     cache: RemoteCache,
+    locks: Option<RemoteCache>,
 }
 
 impl std::fmt::Debug for InfinispanStore {
@@ -35,7 +42,24 @@ impl InfinispanStore {
     /// cache, so it should hold nothing but this store's values.
     #[must_use]
     pub const fn new(cache: RemoteCache) -> Self {
-        Self { cache }
+        Self { cache, locks: None }
+    }
+
+    /// Keeps atomic locks in `locks`, which must be a different cache from
+    /// the one given to [`new`](Self::new). Without it, the lock methods
+    /// fail, and so does Laravel's `cache::lock`.
+    #[must_use]
+    pub fn with_lock_cache(mut self, locks: RemoteCache) -> Self {
+        self.locks = Some(locks);
+        self
+    }
+
+    fn locks(&self) -> laravel::Result<&RemoteCache> {
+        self.locks.as_ref().ok_or_else(|| {
+            laravel::Error::msg(
+                "this Infinispan cache store has no lock cache, so it can't take locks",
+            )
+        })
     }
 }
 
@@ -191,6 +215,70 @@ impl Store for InfinispanStore {
             .put_all(values, lifespan(ttl), Expiration::Default)
             .await?;
         Ok(())
+    }
+
+    async fn acquire_lock(&self, name: &str, owner: &str, ttl: Duration) -> laravel::Result<bool> {
+        Ok(self
+            .locks()?
+            .put_if_absent(
+                name.as_bytes(),
+                owner.as_bytes(),
+                lifespan(ttl),
+                Expiration::Default,
+            )
+            .await?)
+    }
+
+    async fn release_lock(&self, name: &str, owner: &str) -> laravel::Result<bool> {
+        let locks = self.locks()?;
+        let Some(lock) = locks.get_with_version(name.as_bytes()).await? else {
+            return Ok(false);
+        };
+        if lock.value != owner.as_bytes() {
+            return Ok(false);
+        }
+
+        // The version makes the check and the removal one atomic step: if
+        // the lock expired and another owner took it in between, the
+        // version no longer matches and that owner's lock stays.
+        let result = locks
+            .remove_if_unmodified(name.as_bytes(), lock.version)
+            .await?;
+        Ok(result == VersionedResult::Success)
+    }
+
+    async fn force_release_lock(&self, name: &str) -> laravel::Result<()> {
+        self.locks()?.remove(name.as_bytes()).await?;
+        Ok(())
+    }
+
+    async fn refresh_lock(&self, name: &str, owner: &str, ttl: Duration) -> laravel::Result<bool> {
+        let locks = self.locks()?;
+        let Some(lock) = locks.get_with_version(name.as_bytes()).await? else {
+            return Ok(false);
+        };
+        if lock.value != owner.as_bytes() {
+            return Ok(false);
+        }
+
+        let result = locks
+            .replace_if_unmodified(
+                name.as_bytes(),
+                owner.as_bytes(),
+                lock.version,
+                lifespan(ttl),
+                Expiration::Default,
+            )
+            .await?;
+        Ok(result == VersionedResult::Success)
+    }
+
+    async fn lock_owner(&self, name: &str) -> laravel::Result<Option<String>> {
+        self.locks()?
+            .get(name.as_bytes())
+            .await?
+            .map(|owner| text(name, owner))
+            .transpose()
     }
 }
 
