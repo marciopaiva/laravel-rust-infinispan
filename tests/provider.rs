@@ -28,6 +28,7 @@ async fn the_provider_reads_its_settings_from_the_environment(app: Application) 
     assert_eq!(config.sasl_mechanism, SaslMechanism::DigestSha256);
     assert_eq!(config.cache, "app-cache");
     assert_eq!(config.session_cache, "laravel-sessions");
+    assert_eq!(config.lock_cache, "laravel-locks");
     assert!(config.tls);
 }
 

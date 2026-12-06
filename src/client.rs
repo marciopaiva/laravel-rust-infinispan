@@ -78,6 +78,12 @@ impl Infinispan {
         self.client.cache(self.config.cache.clone())
     }
 
+    /// The cache the `infinispan` cache store keeps atomic locks in.
+    #[must_use]
+    pub fn lock_cache(&self) -> RemoteCache {
+        self.client.cache(self.config.lock_cache.clone())
+    }
+
     /// The cache the `infinispan` session driver uses.
     #[must_use]
     pub fn session_cache(&self) -> RemoteCache {

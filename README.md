@@ -53,17 +53,20 @@ other drivers.
 | `INFINISPAN_SASL_MECHANISM` | `SCRAM-SHA-512` | `SCRAM-SHA-512`, `DIGEST-SHA-256` or `PLAIN`. Use `PLAIN` only over TLS. |
 | `INFINISPAN_CACHE` | `laravel-cache` | The cache the cache store uses. |
 | `INFINISPAN_SESSION_CACHE` | `laravel-sessions` | The cache the session driver uses. |
+| `INFINISPAN_LOCK_CACHE` | `laravel-locks` | The cache the cache store keeps atomic locks in. |
 | `INFINISPAN_TLS` | `false` | Connect over TLS. |
 | `INFINISPAN_TLS_SERVER_NAME` | the first seed's host | The name the server certificate must carry. |
 | `INFINISPAN_TLS_CA` | not set | A PEM file with the CA certificates to trust. Without it, the operating system's trust store is used. |
 
-Both caches must exist on the server. Give each its own cache:
-`cache:flush` clears the whole cache store cache, and a shared cache would
-log every user out with it. A minimal server configuration:
+All three caches must exist on the server, and each must be its own:
+`cache:flush` clears the whole cache store cache, while Laravel keeps
+locks held and users logged in across a flush. A minimal server
+configuration:
 
 ```xml
 <local-cache name="laravel-cache"/>
 <local-cache name="laravel-sessions"/>
+<local-cache name="laravel-locks"/>
 ```
 
 Use `distributed-cache` instead of `local-cache` on a cluster.
@@ -89,7 +92,7 @@ Application::configure()
 | `many`, `put_many` | Yes | `getAll`, `putAll` |
 | `touch` | Yes | A versioned replace with the new lifespan |
 | Rate limiting (`compare_and_swap`) | Yes | A versioned replace, or `putIfAbsent` for a missing key |
-| Atomic locks | Not yet | |
+| Atomic locks (`cache::lock`) | Yes | `putIfAbsent` with the lock's duration as the lifespan, so an abandoned lock expires. Release and refresh check the owner and write in one versioned step. |
 | Sessions | Yes | Like the `redis` driver: each write sets the session lifetime as the lifespan, and a session destroyed during a request stays destroyed. |
 
 Values expire on the server, so neither the cache store nor the session
