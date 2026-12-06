@@ -6,6 +6,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- `InfinispanConfig`'s `Debug` output no longer includes the password. It
+  shows `<redacted>` when one is set, so a configuration printed into a
+  log or an error report does not leak it. Every earlier release printed
+  it in full.
+
 ## [0.2.0] - 2026-12-06
 
 ### Added
