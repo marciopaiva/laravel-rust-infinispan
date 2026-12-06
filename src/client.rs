@@ -1,7 +1,5 @@
 //! The shared client, built once from [`InfinispanConfig`].
 
-use std::net::SocketAddr;
-
 use hotrod_protocol::{HotRodClient, RemoteCache, TlsConfig};
 
 use crate::config::{InfinispanConfig, SaslMechanism};
@@ -29,27 +27,31 @@ impl Infinispan {
     /// Fails when no seed resolves or answers, when the TLS settings or the
     /// CA file are invalid, or when authentication is refused.
     pub async fn connect(config: InfinispanConfig) -> laravel::Result<Self> {
-        let seeds = resolve(&config.servers).await?;
-
-        let client = if config.tls {
-            HotRodClient::connect_tls(&seeds, tls_config(&config).await?).await?
-        } else {
-            HotRodClient::connect(&seeds).await?
-        };
-
-        if let Some(username) = &config.username {
-            let password = config.password.as_deref().ok_or_else(|| {
-                laravel::Error::msg("INFINISPAN_USERNAME is set, but INFINISPAN_PASSWORD is not")
-            })?;
-            match config.sasl_mechanism {
-                SaslMechanism::Plain => client.authenticate_plain("", username, password).await?,
-                SaslMechanism::ScramSha512 => client.authenticate_scram(username, password).await?,
-                SaslMechanism::DigestSha256 => {
-                    client.authenticate_digest(username, password).await?;
-                }
-            }
+        if config.servers.is_empty() {
+            return Err(laravel::Error::msg(
+                "no Infinispan server is configured: set INFINISPAN_SERVERS",
+            ));
         }
 
+        // The builder resolves the host names and authenticates before it
+        // returns, so the client is never handed out unauthenticated.
+        let mut builder = HotRodClient::builder().servers(config.servers.iter().cloned());
+        if config.tls {
+            builder = builder.tls(tls_config(&config).await?);
+        }
+        if let Some(username) = &config.username {
+            let password = config.password.clone().ok_or_else(|| {
+                laravel::Error::msg("INFINISPAN_USERNAME is set, but INFINISPAN_PASSWORD is not")
+            })?;
+            let username = username.clone();
+            builder = match config.sasl_mechanism {
+                SaslMechanism::Plain => builder.plain(username, password),
+                SaslMechanism::ScramSha512 => builder.scram(username, password),
+                SaslMechanism::DigestSha256 => builder.digest(username, password),
+            };
+        }
+
+        let client = builder.connect().await?;
         Ok(Self { client, config })
     }
 
@@ -83,28 +85,6 @@ impl Infinispan {
     pub fn session_cache(&self) -> RemoteCache {
         self.client.cache(self.config.session_cache.clone())
     }
-}
-
-async fn resolve(servers: &[String]) -> laravel::Result<Vec<SocketAddr>> {
-    let mut seeds = Vec::new();
-    for server in servers {
-        let addresses = tokio::net::lookup_host(server.as_str())
-            .await
-            .map_err(|error| {
-                laravel::Error::msg(format!(
-                    "the Infinispan server `{server}` does not resolve: {error}"
-                ))
-            })?;
-        seeds.extend(addresses);
-    }
-
-    if seeds.is_empty() {
-        return Err(laravel::Error::msg(
-            "no Infinispan server is configured: set INFINISPAN_SERVERS",
-        ));
-    }
-
-    Ok(seeds)
 }
 
 async fn tls_config(config: &InfinispanConfig) -> laravel::Result<TlsConfig> {

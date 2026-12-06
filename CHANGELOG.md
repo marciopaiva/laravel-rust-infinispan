@@ -8,6 +8,12 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Require `hotrod-protocol` 0.8.4 and build the client with its
+  `HotRodClient::builder`, which resolves host names and authenticates
+  before it returns. The package's own name resolution is gone. An
+  unresolvable server is now reported as "Hot Rod server `host:port`
+  does not resolve".
+
 - Require `hotrod-protocol` 0.8.3, whose public types implement `Debug`.
   `InfinispanStore`, `InfinispanSessionStore` and `Infinispan` now derive
   it, so their `Debug` output names the caches they use. The password
