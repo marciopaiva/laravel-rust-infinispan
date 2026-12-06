@@ -25,18 +25,10 @@ const MAX_ATTEMPTS: u32 = 32;
 /// across a [`flush`](Store::flush), which clears the value cache. A lock
 /// is an entry whose value is its owner and whose lifespan is the lock's
 /// duration, so an abandoned lock expires on its own.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct InfinispanStore {
     cache: RemoteCache,
     locks: Option<RemoteCache>,
-}
-
-impl std::fmt::Debug for InfinispanStore {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("InfinispanStore")
-            .finish_non_exhaustive()
-    }
 }
 
 impl InfinispanStore {

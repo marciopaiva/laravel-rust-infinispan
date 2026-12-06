@@ -6,6 +6,13 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Require `hotrod-protocol` 0.8.3, whose public types implement `Debug`.
+  `InfinispanStore`, `InfinispanSessionStore` and `Infinispan` now derive
+  it, so their `Debug` output names the caches they use. The password
+  stays redacted.
+
 ## [0.2.1] - 2026-12-06
 
 ### Fixed

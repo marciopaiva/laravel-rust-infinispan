@@ -12,18 +12,12 @@ use crate::config::{InfinispanConfig, SaslMechanism};
 /// The cache store and the session driver both take their caches from it,
 /// so they share one connection pool and one view of the cluster topology.
 /// An application can also inject it to reach Infinispan directly.
+// Debug is safe to derive: InfinispanConfig's own impl redacts the
+// password, and HotRodClient's prints no credentials.
+#[derive(Debug)]
 pub struct Infinispan {
     client: HotRodClient,
     config: InfinispanConfig,
-}
-
-impl std::fmt::Debug for Infinispan {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Infinispan")
-            .field("servers", &self.config.servers)
-            .finish_non_exhaustive()
-    }
 }
 
 impl Infinispan {
