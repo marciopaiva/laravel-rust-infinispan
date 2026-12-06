@@ -12,17 +12,9 @@ use crate::lifespan;
 /// It behaves like the built-in `redis` driver: each write gives the
 /// session a lifespan of the session lifetime, so Infinispan expires idle
 /// sessions on its own and there is no garbage to collect.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct InfinispanSessionStore {
     cache: RemoteCache,
-}
-
-impl std::fmt::Debug for InfinispanSessionStore {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("InfinispanSessionStore")
-            .finish_non_exhaustive()
-    }
 }
 
 impl InfinispanSessionStore {
