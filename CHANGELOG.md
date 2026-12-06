@@ -13,7 +13,6 @@ versioning follows [Semantic Versioning](https://semver.org/).
   before it returns. The package's own name resolution is gone. An
   unresolvable server is now reported as "Hot Rod server `host:port`
   does not resolve".
-
 - Require `hotrod-protocol` 0.8.3, whose public types implement `Debug`.
   `InfinispanStore`, `InfinispanSessionStore` and `Infinispan` now derive
   it, so their `Debug` output names the caches they use. The password
