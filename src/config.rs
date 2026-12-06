@@ -36,7 +36,7 @@ impl std::str::FromStr for SaslMechanism {
 /// The service provider reads it from the environment. An application may
 /// change it afterwards in `with_config` with
 /// `config.section_mut::<InfinispanConfig>()`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct InfinispanConfig {
     /// Seed servers as `host:port`, from `INFINISPAN_SERVERS`, separated by
     /// commas. The client learns the rest of a cluster from them.
@@ -69,6 +69,26 @@ pub struct InfinispanConfig {
     /// `INFINISPAN_TLS_CA`. Without it the operating system's trust store is
     /// used.
     pub tls_ca: Option<String>,
+}
+
+/// Prints every setting except the password, which shows only whether one
+/// is set: a configuration printed into a log must not leak it.
+impl std::fmt::Debug for InfinispanConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("InfinispanConfig")
+            .field("servers", &self.servers)
+            .field("username", &self.username)
+            .field("password", &self.password.as_ref().map(|_| "<redacted>"))
+            .field("sasl_mechanism", &self.sasl_mechanism)
+            .field("cache", &self.cache)
+            .field("session_cache", &self.session_cache)
+            .field("lock_cache", &self.lock_cache)
+            .field("tls", &self.tls)
+            .field("tls_server_name", &self.tls_server_name)
+            .field("tls_ca", &self.tls_ca)
+            .finish()
+    }
 }
 
 impl Default for InfinispanConfig {
@@ -137,6 +157,20 @@ mod tests {
             parse_servers(" a:11222, b:11322 ,,"),
             vec!["a:11222".to_owned(), "b:11322".to_owned()]
         );
+    }
+
+    #[test]
+    fn debug_never_prints_the_password() {
+        let config = InfinispanConfig {
+            username: Some("app".to_owned()),
+            password: Some("s3cr3t-value".to_owned()),
+            ..InfinispanConfig::default()
+        };
+
+        let printed = format!("{config:?}");
+        assert!(printed.contains("app"));
+        assert!(printed.contains("<redacted>"));
+        assert!(!printed.contains("s3cr3t-value"), "{printed}");
     }
 
     #[test]

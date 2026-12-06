@@ -7,9 +7,11 @@ use laravel::cache::Store;
 
 use crate::lifespan;
 
-/// How many times a read-modify-write operation retries when another
-/// writer changes the key between its read and its write.
-const MAX_ATTEMPTS: usize = 16;
+/// How many times a read-modify-write operation tries before it gives up,
+/// when other writers keep changing the key between its read and its
+/// write. With [`backoff`] between attempts this rides out heavy contention
+/// on one key; giving up still beats retrying forever.
+const MAX_ATTEMPTS: u32 = 32;
 
 /// A Laravel cache store kept in one Infinispan cache.
 ///
@@ -97,7 +99,7 @@ impl Store for InfinispanStore {
     }
 
     async fn increment(&self, key: &str, by: i64) -> laravel::Result<Option<i64>> {
-        for _ in 0..MAX_ATTEMPTS {
+        for attempt in 0..MAX_ATTEMPTS {
             let Some(entry) = self.cache.get_with_version(key.as_bytes()).await? else {
                 return Ok(None);
             };
@@ -121,7 +123,7 @@ impl Store for InfinispanStore {
             {
                 VersionedResult::Success => return Ok(Some(next)),
                 VersionedResult::NotFound => return Ok(None),
-                VersionedResult::Stale => {}
+                VersionedResult::Stale => backoff(attempt).await,
             }
         }
 
@@ -169,7 +171,7 @@ impl Store for InfinispanStore {
     }
 
     async fn touch(&self, key: &str, ttl: Duration) -> laravel::Result<bool> {
-        for _ in 0..MAX_ATTEMPTS {
+        for attempt in 0..MAX_ATTEMPTS {
             let Some(entry) = self.cache.get_with_version(key.as_bytes()).await? else {
                 return Ok(false);
             };
@@ -187,7 +189,7 @@ impl Store for InfinispanStore {
             {
                 VersionedResult::Success => return Ok(true),
                 VersionedResult::NotFound => return Ok(false),
-                VersionedResult::Stale => {}
+                VersionedResult::Stale => backoff(attempt).await,
             }
         }
 
@@ -296,6 +298,22 @@ fn remaining_lifespan(entry: &VersionedValue, now: SystemTime) -> Expiration {
     let expires = created + Duration::from_secs(seconds);
     let remaining = expires.duration_since(now).unwrap_or(Duration::ZERO);
     lifespan(remaining)
+}
+
+/// Waits a random time before a retry, up to a ceiling that doubles with
+/// each attempt from 1ms to 64ms. Retrying at once makes writers that just
+/// collided collide again; the random spread lets one of them win each
+/// round instead.
+async fn backoff(attempt: u32) {
+    use std::hash::{BuildHasher, Hasher};
+
+    let ceiling_micros = 1_000u64 << attempt.min(6);
+    // A fresh RandomState is randomly seeded, which is enough jitter here
+    // without another dependency.
+    let random = std::collections::hash_map::RandomState::new()
+        .build_hasher()
+        .finish();
+    tokio::time::sleep(Duration::from_micros(random % ceiling_micros)).await;
 }
 
 fn text(key: &str, value: Vec<u8>) -> laravel::Result<String> {
