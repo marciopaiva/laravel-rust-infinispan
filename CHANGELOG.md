@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-06
+
 ### Fixed
 
 - `increment`, `decrement` and `touch` no longer fail with "kept changing
