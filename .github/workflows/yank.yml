@@ -1,0 +1,27 @@
+name: Yank
+
+# Temporary: yanks the releases whose InfinispanConfig Debug output
+# printed the password (fixed in 0.2.1). Removed once it has run.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release to yank"
+        required: true
+        type: choice
+        options: ["0.1.0", "0.2.0"]
+
+permissions:
+  contents: read
+
+jobs:
+  yank:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Yank the release
+        run: cargo yank --version "$VERSION" laravel-rust-infinispan
+        env:
+          VERSION: ${{ inputs.version }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
