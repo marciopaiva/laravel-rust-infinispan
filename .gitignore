@@ -1,4 +1,5 @@
 /target
+/ci/infinispan/generated/
 Cargo.lock
 
 # Claude Code
