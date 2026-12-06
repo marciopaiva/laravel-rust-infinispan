@@ -140,7 +140,9 @@ async fn concurrent_increments_are_not_lost() {
     let key = key("concurrent");
     store.put(&key, "0".to_owned(), MINUTE).await.unwrap();
 
-    let tasks: Vec<_> = (0..8)
+    // More writers than CPU cores, all on one key, so most attempts
+    // collide: this is the contention the retry backoff exists for.
+    let tasks: Vec<_> = (0..16)
         .map(|_| {
             let (store, key) = (store.clone(), key.clone());
             tokio::spawn(async move {
@@ -154,7 +156,7 @@ async fn concurrent_increments_are_not_lost() {
         task.await.unwrap();
     }
 
-    assert_eq!(store.get(&key).await.unwrap().as_deref(), Some("40"));
+    assert_eq!(store.get(&key).await.unwrap().as_deref(), Some("80"));
 }
 
 #[tokio::test]

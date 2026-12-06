@@ -6,6 +6,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `increment`, `decrement` and `touch` no longer fail with "kept changing
+  while it was updated" when many writers update one key at once. Their
+  compare-and-swap loop retried at once after a conflict, so writers that
+  had just collided collided again; it now waits a short random time that
+  grows with each attempt.
+
 ### Security
 
 - `InfinispanConfig`'s `Debug` output no longer includes the password. It
