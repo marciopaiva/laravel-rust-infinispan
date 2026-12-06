@@ -43,6 +43,12 @@ both use. Nothing connects until the first cache or session operation, so
 installing the provider costs nothing for an application that selects
 other drivers.
 
+## Supported servers
+
+Every release is tested against Infinispan 14.0, 15.0, 15.1, 15.2, 16.0 and
+16.3. The drivers use only core Hot Rod operations, so they behave the same
+on all of them.
+
 ## Configuration
 
 | Variable | Default | Meaning |
@@ -112,11 +118,12 @@ Two details differ from the `redis` store:
 cargo test
 ```
 
-The tests that need a real server are ignored by default. They run in CI
-against Infinispan 15.1 in Docker; run them locally the same way:
+The tests that need a real server are ignored by default. CI runs them
+in Docker against every supported server series. Run them locally the
+same way; `INFINISPAN_VERSION` picks the server, 15.1 by default:
 
 ```shell
-ci/infinispan/setup.sh
+INFINISPAN_VERSION=16.3 ci/infinispan/setup.sh
 cargo test --test live_server -- --ignored
 ci/infinispan/teardown.sh
 ```
