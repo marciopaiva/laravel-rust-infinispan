@@ -1,5 +1,11 @@
 # laravel-rust-infinispan
 
+[![CI](https://github.com/marciopaiva/laravel-rust-infinispan/actions/workflows/ci.yml/badge.svg)](https://github.com/marciopaiva/laravel-rust-infinispan/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/laravel-rust-infinispan.svg)](https://crates.io/crates/laravel-rust-infinispan)
+[![docs.rs](https://docs.rs/laravel-rust-infinispan/badge.svg)](https://docs.rs/laravel-rust-infinispan)
+[![MSRV](https://img.shields.io/crates/msrv/laravel-rust-infinispan.svg)](https://crates.io/crates/laravel-rust-infinispan)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](#license)
+
 [Infinispan](https://infinispan.org) cache and session drivers for
 [Laravel for Rust](https://laravel.com/rust), over the Hot Rod binary
 protocol.
