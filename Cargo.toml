@@ -1,6 +1,6 @@
 [package]
 name = "laravel-rust-infinispan"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 rust-version = "1.99"
 description = "Infinispan cache and session drivers for Laravel for Rust, over the Hot Rod protocol"

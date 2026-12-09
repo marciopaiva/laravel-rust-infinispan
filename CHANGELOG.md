@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-09
+
 ### Changed
 
 - Require `hotrod-protocol` 0.9.2, which fixes listeners and query
