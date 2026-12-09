@@ -8,6 +8,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Require `hotrod-protocol` 0.9.2, which fixes listeners and query
+  parameters on Infinispan 16. Nothing this package calls changed.
 - Require `hotrod-protocol` 0.8.4 and build the client with its
   `HotRodClient::builder`, which resolves host names and authenticates
   before it returns. The package's own name resolution is gone. An
