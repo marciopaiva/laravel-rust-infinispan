@@ -134,6 +134,13 @@ cargo test --test live_server -- --ignored
 ci/infinispan/teardown.sh
 ```
 
+## Questions and bug reports
+
+Ask questions in the
+[Discussions](https://github.com/marciopaiva/infinispan-hotrod-rs/discussions)
+of the source repository, shared by every Infinispan package here.
+Report bugs in this package as [issues](https://github.com/marciopaiva/laravel-rust-infinispan/issues).
+
 ## License
 
 Dual licensed under MIT or Apache-2.0, at your option. See `LICENSE-MIT`
