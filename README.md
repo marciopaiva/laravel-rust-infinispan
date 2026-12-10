@@ -139,7 +139,7 @@ ci/infinispan/teardown.sh
 Ask questions in the
 [Discussions](https://github.com/marciopaiva/infinispan-hotrod-rs/discussions)
 of the source repository, shared by every Infinispan package here.
-Report bugs in this package as [issues](../../issues).
+Report bugs in this package as [issues](https://github.com/marciopaiva/laravel-rust-infinispan/issues).
 
 ## License
 
