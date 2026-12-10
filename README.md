@@ -55,6 +55,11 @@ Every release is tested against Infinispan 14.0, 15.0, 15.1, 15.2, 16.0 and
 16.3. The drivers use only core Hot Rod operations, so they behave the same
 on all of them.
 
+`hotrod-protocol` itself supports Infinispan 15.0 and newer
+([ADR 0028](https://github.com/marciopaiva/infinispan-hotrod-rs/blob/main/docs/adr/0028-supported-server-versions.md)):
+some of its other features need them. The core operations these drivers
+call work on 14.0 too, which is why 14.0 stays in this package's tests.
+
 ## Configuration
 
 | Variable | Default | Meaning |
