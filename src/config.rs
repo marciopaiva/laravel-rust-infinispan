@@ -29,6 +29,36 @@ impl std::str::FromStr for SaslMechanism {
     }
 }
 
+/// How the client routes requests, from `INFINISPAN_INTELLIGENCE`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub enum Intelligence {
+    /// `basic`. Every request goes to the configured servers, and the
+    /// server forwards it to the node that owns the key. Use it when the
+    /// application cannot reach the addresses the servers announce, as
+    /// with a server in a container under Docker Desktop, Podman without
+    /// root or WSL.
+    Basic,
+    /// `hash_distribution_aware`, the default. The client learns the
+    /// cluster topology and sends each key straight to its owner.
+    #[default]
+    HashDistributionAware,
+}
+
+impl std::str::FromStr for Intelligence {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.to_ascii_lowercase().as_str() {
+            "basic" => Ok(Self::Basic),
+            "hash_distribution_aware" => Ok(Self::HashDistributionAware),
+            other => Err(format!(
+                "`{other}` is not one of basic or hash_distribution_aware"
+            )),
+        }
+    }
+}
+
 /// The settings every Infinispan store in the application shares: one
 /// client, so one set of connections, serves both the cache and the
 /// session driver.
@@ -69,6 +99,8 @@ pub struct InfinispanConfig {
     /// `INFINISPAN_TLS_CA`. Without it the operating system's trust store is
     /// used.
     pub tls_ca: Option<String>,
+    /// How the client routes requests, from `INFINISPAN_INTELLIGENCE`.
+    pub intelligence: Intelligence,
 }
 
 /// Prints every setting except the password, which shows only whether one
@@ -87,6 +119,7 @@ impl std::fmt::Debug for InfinispanConfig {
             .field("tls", &self.tls)
             .field("tls_server_name", &self.tls_server_name)
             .field("tls_ca", &self.tls_ca)
+            .field("intelligence", &self.intelligence)
             .finish()
     }
 }
@@ -104,6 +137,7 @@ impl Default for InfinispanConfig {
             tls: false,
             tls_server_name: None,
             tls_ca: None,
+            intelligence: Intelligence::default(),
         }
     }
 }
@@ -134,6 +168,9 @@ impl InfinispanConfig {
             tls: env.get("INFINISPAN_TLS").unwrap_or(defaults.tls),
             tls_server_name: env.get("INFINISPAN_TLS_SERVER_NAME"),
             tls_ca: env.get("INFINISPAN_TLS_CA"),
+            intelligence: env
+                .get("INFINISPAN_INTELLIGENCE")
+                .unwrap_or(defaults.intelligence),
         }
     }
 }
@@ -171,6 +208,16 @@ mod tests {
         assert!(printed.contains("app"));
         assert!(printed.contains("<redacted>"));
         assert!(!printed.contains("s3cr3t-value"), "{printed}");
+    }
+
+    #[test]
+    fn intelligence_names_ignore_case() {
+        assert_eq!("BASIC".parse::<Intelligence>(), Ok(Intelligence::Basic));
+        assert_eq!(
+            "hash_distribution_aware".parse::<Intelligence>(),
+            Ok(Intelligence::HashDistributionAware)
+        );
+        assert!("topology_aware".parse::<Intelligence>().is_err());
     }
 
     #[test]

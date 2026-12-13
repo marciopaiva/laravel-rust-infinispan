@@ -12,8 +12,8 @@ categories = ["caching", "web-programming"]
 exclude = [".github/", "ci/"]
 
 [dependencies]
-laravel-rust = { version = "0.2", default-features = false }
-hotrod-protocol = "0.9.2"
+laravel-rust = { version = "0.3", default-features = false }
+hotrod-protocol = "0.12"
 tokio = { version = "1", features = ["fs", "net", "time"] }
 
 [dev-dependencies]

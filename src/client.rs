@@ -1,8 +1,8 @@
 //! The shared client, built once from [`InfinispanConfig`].
 
-use hotrod_protocol::{HotRodClient, RemoteCache, TlsConfig};
+use hotrod_protocol::{ClientIntelligence, HotRodClient, RemoteCache, TlsConfig};
 
-use crate::config::{InfinispanConfig, SaslMechanism};
+use crate::config::{InfinispanConfig, Intelligence, SaslMechanism};
 
 /// One Hot Rod client for the whole application, registered as a
 /// singleton by [`InfinispanServiceProvider`](crate::InfinispanServiceProvider).
@@ -35,7 +35,12 @@ impl Infinispan {
 
         // The builder resolves the host names and authenticates before it
         // returns, so the client is never handed out unauthenticated.
-        let mut builder = HotRodClient::builder().servers(config.servers.iter().cloned());
+        let mut builder = HotRodClient::builder()
+            .servers(config.servers.iter().cloned())
+            .client_intelligence(match config.intelligence {
+                Intelligence::Basic => ClientIntelligence::Basic,
+                Intelligence::HashDistributionAware => ClientIntelligence::HashDistributionAware,
+            });
         if config.tls {
             builder = builder.tls(tls_config(&config).await?);
         }
