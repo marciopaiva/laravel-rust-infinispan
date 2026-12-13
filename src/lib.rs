@@ -46,7 +46,7 @@ use laravel::foundation::ServiceProvider;
 
 pub use crate::cache::InfinispanStore;
 pub use crate::client::Infinispan;
-pub use crate::config::{InfinispanConfig, SaslMechanism};
+pub use crate::config::{InfinispanConfig, Intelligence, SaslMechanism};
 pub use crate::session::InfinispanSessionStore;
 
 /// The name of the driver, and of the cache store the provider adds.

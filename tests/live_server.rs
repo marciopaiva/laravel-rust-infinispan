@@ -17,7 +17,7 @@ use laravel::cache::Store;
 use laravel::session::{Identity, Session, SessionStore, Write};
 use laravel::testing::prelude::*;
 use laravel_rust_infinispan::{
-    Infinispan, InfinispanConfig, InfinispanSessionStore, InfinispanStore,
+    Infinispan, InfinispanConfig, InfinispanSessionStore, InfinispanStore, Intelligence,
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -61,6 +61,39 @@ async fn put_get_and_forget() {
     assert!(store.forget(&key).await.unwrap());
     assert!(!store.forget(&key).await.unwrap());
     assert_eq!(store.get(&key).await.unwrap(), None);
+}
+
+/// With `basic` intelligence the client keeps to the configured server,
+/// which is what an application needs when the server runs in a container
+/// whose announced address it cannot reach.
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
+async fn basic_intelligence_keeps_to_the_configured_server() {
+    let var =
+        |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_owned());
+    let infinispan = Infinispan::connect(InfinispanConfig {
+        servers: vec![var("INFINISPAN_SERVERS", "127.0.0.1:11222")],
+        username: Some(var("INFINISPAN_USERNAME", "testuser")),
+        password: Some(var("INFINISPAN_PASSWORD", "testpass")),
+        intelligence: Intelligence::Basic,
+        ..InfinispanConfig::default()
+    })
+    .await
+    .expect("connect to the live server");
+    let store = InfinispanStore::new(infinispan.cache());
+    let key = key("basic");
+
+    store
+        .put(&key, "\"value\"".to_owned(), MINUTE)
+        .await
+        .unwrap();
+    assert_eq!(store.get(&key).await.unwrap().as_deref(), Some("\"value\""));
+    assert!(store.forget(&key).await.unwrap());
+
+    // One server, so this checks that the option is accepted and works;
+    // hotrod-protocol's cluster tests check that the client keeps to its
+    // seed.
+    assert_eq!(infinispan.client().pool_statistics().len(), 1);
 }
 
 #[tokio::test]

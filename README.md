@@ -74,6 +74,14 @@ call work on 14.0 too, which is why 14.0 stays in this package's tests.
 | `INFINISPAN_TLS` | `false` | Connect over TLS. |
 | `INFINISPAN_TLS_SERVER_NAME` | the first seed's host | The name the server certificate must carry. |
 | `INFINISPAN_TLS_CA` | not set | A PEM file with the CA certificates to trust. Without it, the operating system's trust store is used. |
+| `INFINISPAN_INTELLIGENCE` | `hash_distribution_aware` | `basic` sends every request to `INFINISPAN_SERVERS`; see below. |
+
+With the server in a container under Docker Desktop on macOS or Windows,
+Podman without root, or WSL, set `INFINISPAN_INTELLIGENCE=basic`. The
+server announces the container's own address, which the application
+cannot reach, and without `basic` some operations wait for the timeout.
+The server then forwards each request to the node that owns the key,
+which costs one more network hop.
 
 All three caches must exist on the server, and each must be its own:
 `cache:flush` clears the whole cache store cache, while Laravel keeps

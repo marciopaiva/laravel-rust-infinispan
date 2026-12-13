@@ -6,6 +6,24 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `INFINISPAN_INTELLIGENCE` and `InfinispanConfig::intelligence`. `basic`
+  keeps the client to `INFINISPAN_SERVERS`, for a server in a container
+  whose announced address the application cannot reach, as under Docker
+  Desktop, Podman without root or WSL. Without it, some operations wait
+  for the timeout.
+
+### Changed
+
+- Require Laravel for Rust 0.3. Its cache and session driver traits did
+  not change, so the drivers work as before; an application on 0.2 stays
+  on version 0.2 of this package.
+- Require `hotrod-protocol` 0.12: per-cache topology, rustls on aws-lc-rs,
+  and streaming and iteration fixes. `InfinispanConfig` has a new public
+  field, so code that builds it with a struct literal needs
+  `..InfinispanConfig::default()`.
+
 ## [0.2.2] - 2026-12-09
 
 ### Changed
