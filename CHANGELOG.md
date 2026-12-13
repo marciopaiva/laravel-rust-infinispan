@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Added
 
 - `INFINISPAN_INTELLIGENCE` and `InfinispanConfig::intelligence`. `basic`
