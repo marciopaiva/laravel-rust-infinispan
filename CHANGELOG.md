@@ -6,6 +6,26 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `SCRAM-SHA-256` and `EXTERNAL` in `INFINISPAN_SASL_MECHANISM`, as
+  `SaslMechanism::ScramSha256` and `SaslMechanism::External`. `EXTERNAL`
+  takes the user from the client certificate, so it needs TLS and no
+  username.
+- `INFINISPAN_TLS_CERT` and `INFINISPAN_TLS_KEY`, as
+  `InfinispanConfig::tls_cert` and `tls_key`: a client certificate for a
+  server that asks for one.
+
+### Changed
+
+- `hotrod-protocol` 0.13.3 or later, which brings the two mechanisms and
+  retries an operation on another node when a server answers that it is
+  suspected or shutting down.
+- `SaslMechanism` is `#[non_exhaustive]`, like `Intelligence`, so a later
+  mechanism is not a breaking change. A `match` on it needs a wildcard
+  arm, and building `InfinispanConfig` with a struct literal needs
+  `..InfinispanConfig::default()`.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

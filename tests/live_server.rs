@@ -18,6 +18,7 @@ use laravel::session::{Identity, Session, SessionStore, Write};
 use laravel::testing::prelude::*;
 use laravel_rust_infinispan::{
     Infinispan, InfinispanConfig, InfinispanSessionStore, InfinispanStore, Intelligence,
+    SaslMechanism,
 };
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -34,6 +35,26 @@ async fn infinispan() -> Infinispan {
     Infinispan::connect(config)
         .await
         .expect("connect to the live server")
+}
+
+/// The same as [`infinispan`], with `SCRAM-SHA-256` in place of the
+/// default `SCRAM-SHA-512`.
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
+async fn scram_sha_256_authenticates() {
+    let var =
+        |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_owned());
+    let config = InfinispanConfig {
+        servers: vec![var("INFINISPAN_SERVERS", "127.0.0.1:11222")],
+        username: Some(var("INFINISPAN_USERNAME", "testuser")),
+        password: Some(var("INFINISPAN_PASSWORD", "testpass")),
+        sasl_mechanism: SaslMechanism::ScramSha256,
+        ..InfinispanConfig::default()
+    };
+    let infinispan = Infinispan::connect(config)
+        .await
+        .expect("connect with SCRAM-SHA-256");
+    infinispan.cache().ping().await.expect("ping");
 }
 
 /// A key no other test, or earlier run, uses.

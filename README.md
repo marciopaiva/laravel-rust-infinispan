@@ -67,13 +67,15 @@ call work on 14.0 too, which is why 14.0 stays in this package's tests.
 | `INFINISPAN_SERVERS` | `127.0.0.1:11222` | Seed servers as `host:port`, separated by commas. The client discovers the rest of a cluster and routes each key to the node that owns it. |
 | `INFINISPAN_USERNAME` | not set | Without it, the client does not authenticate. |
 | `INFINISPAN_PASSWORD` | not set | Required when a username is set. |
-| `INFINISPAN_SASL_MECHANISM` | `SCRAM-SHA-512` | `SCRAM-SHA-512`, `DIGEST-SHA-256` or `PLAIN`. Use `PLAIN` only over TLS. |
+| `INFINISPAN_SASL_MECHANISM` | `SCRAM-SHA-512` | `SCRAM-SHA-512`, `SCRAM-SHA-256`, `DIGEST-SHA-256`, `PLAIN` or `EXTERNAL`. Use `PLAIN` only over TLS. `EXTERNAL` takes the user from the client certificate: it needs `INFINISPAN_TLS`, `INFINISPAN_TLS_CERT` and `INFINISPAN_TLS_KEY`, and ignores the username and password. |
 | `INFINISPAN_CACHE` | `laravel-cache` | The cache the cache store uses. |
 | `INFINISPAN_SESSION_CACHE` | `laravel-sessions` | The cache the session driver uses. |
 | `INFINISPAN_LOCK_CACHE` | `laravel-locks` | The cache the cache store keeps atomic locks in. |
 | `INFINISPAN_TLS` | `false` | Connect over TLS. |
 | `INFINISPAN_TLS_SERVER_NAME` | the first seed's host | The name the server certificate must carry. |
 | `INFINISPAN_TLS_CA` | not set | A PEM file with the CA certificates to trust. Without it, the operating system's trust store is used. |
+| `INFINISPAN_TLS_CERT` | not set | A PEM file with the client certificate chain, for a server that asks for one. |
+| `INFINISPAN_TLS_KEY` | not set | A PEM file with the private key of `INFINISPAN_TLS_CERT`. Set both or neither. |
 | `INFINISPAN_INTELLIGENCE` | `hash_distribution_aware` | `basic` sends every request to `INFINISPAN_SERVERS`; see below. |
 
 With the server in a container under Docker Desktop on macOS or Windows,

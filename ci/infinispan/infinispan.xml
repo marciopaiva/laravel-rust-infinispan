@@ -46,7 +46,7 @@
          <endpoint socket-binding="default" security-realm="default">
             <hotrod-connector>
                <authentication>
-                  <sasl mechanisms="SCRAM-SHA-512" server-name="infinispan" qop="auth"/>
+                  <sasl mechanisms="SCRAM-SHA-512 SCRAM-SHA-256" server-name="infinispan" qop="auth"/>
                </authentication>
             </hotrod-connector>
             <rest-connector/>
