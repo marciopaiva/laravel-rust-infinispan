@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 ### Added
 
 - `SCRAM-SHA-256` and `EXTERNAL` in `INFINISPAN_SASL_MECHANISM`, as
