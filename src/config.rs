@@ -5,13 +5,20 @@ use laravel::config::Env;
 /// How the client authenticates. The names match the SASL mechanisms the
 /// Infinispan server advertises.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SaslMechanism {
     /// `PLAIN`. Sends the password as is, so use it only over TLS.
     Plain,
     /// `SCRAM-SHA-512`. The server's default, and the default here.
     ScramSha512,
+    /// `SCRAM-SHA-256`, for a server that does not offer SCRAM-SHA-512.
+    ScramSha256,
     /// `DIGEST-SHA-256`.
     DigestSha256,
+    /// `EXTERNAL`. The server takes the user from the client certificate,
+    /// so it needs TLS with [`tls_cert`](InfinispanConfig::tls_cert) and
+    /// [`tls_key`](InfinispanConfig::tls_key), and no user name.
+    External,
 }
 
 impl std::str::FromStr for SaslMechanism {
@@ -21,9 +28,11 @@ impl std::str::FromStr for SaslMechanism {
         match value.to_ascii_uppercase().as_str() {
             "PLAIN" => Ok(Self::Plain),
             "SCRAM-SHA-512" => Ok(Self::ScramSha512),
+            "SCRAM-SHA-256" => Ok(Self::ScramSha256),
             "DIGEST-SHA-256" => Ok(Self::DigestSha256),
+            "EXTERNAL" => Ok(Self::External),
             other => Err(format!(
-                "`{other}` is not one of PLAIN, SCRAM-SHA-512 or DIGEST-SHA-256"
+                "`{other}` is not one of PLAIN, SCRAM-SHA-512, SCRAM-SHA-256, DIGEST-SHA-256 or EXTERNAL"
             )),
         }
     }
@@ -99,6 +108,13 @@ pub struct InfinispanConfig {
     /// `INFINISPAN_TLS_CA`. Without it the operating system's trust store is
     /// used.
     pub tls_ca: Option<String>,
+    /// A PEM file with the client certificate chain, from
+    /// `INFINISPAN_TLS_CERT`, for a server that asks for one. `EXTERNAL`
+    /// authentication takes the user from it.
+    pub tls_cert: Option<String>,
+    /// A PEM file with the private key of [`tls_cert`](Self::tls_cert),
+    /// from `INFINISPAN_TLS_KEY`.
+    pub tls_key: Option<String>,
     /// How the client routes requests, from `INFINISPAN_INTELLIGENCE`.
     pub intelligence: Intelligence,
 }
@@ -119,6 +135,8 @@ impl std::fmt::Debug for InfinispanConfig {
             .field("tls", &self.tls)
             .field("tls_server_name", &self.tls_server_name)
             .field("tls_ca", &self.tls_ca)
+            .field("tls_cert", &self.tls_cert)
+            .field("tls_key", &self.tls_key)
             .field("intelligence", &self.intelligence)
             .finish()
     }
@@ -137,6 +155,8 @@ impl Default for InfinispanConfig {
             tls: false,
             tls_server_name: None,
             tls_ca: None,
+            tls_cert: None,
+            tls_key: None,
             intelligence: Intelligence::default(),
         }
     }
@@ -168,6 +188,8 @@ impl InfinispanConfig {
             tls: env.get("INFINISPAN_TLS").unwrap_or(defaults.tls),
             tls_server_name: env.get("INFINISPAN_TLS_SERVER_NAME"),
             tls_ca: env.get("INFINISPAN_TLS_CA"),
+            tls_cert: env.get("INFINISPAN_TLS_CERT"),
+            tls_key: env.get("INFINISPAN_TLS_KEY"),
             intelligence: env
                 .get("INFINISPAN_INTELLIGENCE")
                 .unwrap_or(defaults.intelligence),
@@ -225,6 +247,8 @@ mod tests {
         assert_eq!("plain".parse(), Ok(SaslMechanism::Plain));
         assert_eq!("Scram-Sha-512".parse(), Ok(SaslMechanism::ScramSha512));
         assert_eq!("DIGEST-SHA-256".parse(), Ok(SaslMechanism::DigestSha256));
+        assert_eq!("scram-sha-256".parse(), Ok(SaslMechanism::ScramSha256));
+        assert_eq!("External".parse(), Ok(SaslMechanism::External));
         assert!("GSSAPI".parse::<SaslMechanism>().is_err());
     }
 }
