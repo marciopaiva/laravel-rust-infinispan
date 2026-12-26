@@ -9,7 +9,7 @@ repository = "https://github.com/marciopaiva/laravel-rust-infinispan"
 readme = "README.md"
 keywords = ["laravel", "infinispan", "hotrod", "cache", "session"]
 categories = ["caching", "web-programming"]
-exclude = [".github/", "ci/"]
+exclude = [".github/", "ci/", "docs/"]
 
 [dependencies]
 laravel-rust = { version = "0.5", default-features = false }
