@@ -283,6 +283,22 @@ async fn many_and_put_many_keep_the_order_of_keys() {
 
 #[tokio::test]
 #[ignore = "needs a live Infinispan server"]
+async fn put_many_keeps_the_last_value_of_a_repeated_key() {
+    let store = InfinispanStore::new(infinispan().await.cache());
+
+    // Without the driver's help the server keeps a random one, so one try
+    // could pass by luck.
+    for _ in 0..30 {
+        let key = key("many-repeated");
+        let values = ["1", "2", "3"].map(|value| (key.clone(), value.to_owned()));
+        store.put_many(values.to_vec(), MINUTE).await.unwrap();
+
+        assert_eq!(store.get(&key).await.unwrap().as_deref(), Some("3"));
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs a live Infinispan server"]
 async fn flush_clears_the_whole_cache() {
     // A cache of its own, so flushing it cannot disturb the other tests.
     let infinispan = infinispan().await;
