@@ -1,5 +1,6 @@
 //! The `infinispan` cache store.
 
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use hotrod_protocol::{Expiration, RemoteCache, VersionedResult, VersionedValue};
@@ -205,6 +206,10 @@ impl Store for InfinispanStore {
     }
 
     async fn put_many(&self, values: Vec<(String, String)>, ttl: Duration) -> laravel::Result<()> {
+        // Infinispan may keep any of the values sent for a repeated key.
+        // Laravel's own stores keep the last one, so send only that.
+        let values: HashMap<String, String> = values.into_iter().collect();
+
         self.cache
             .put_all(values, lifespan(ttl), Expiration::Default)
             .await?;
