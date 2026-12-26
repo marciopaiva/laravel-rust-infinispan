@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
 ### Changed
 
 - Require Laravel for Rust 0.5. The drivers needed no code change; an
