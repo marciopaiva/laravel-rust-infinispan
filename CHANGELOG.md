@@ -6,6 +6,14 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-26
+
+### Fixed
+
+- The first request of each application server after an Infinispan
+  restart no longer fails when there is no other node to use. The fix is
+  in `hotrod-protocol` 0.13.4, now the minimum.
+
 ## [0.5.0] - 2026-12-26
 
 ### Changed
