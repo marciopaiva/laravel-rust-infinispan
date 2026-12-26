@@ -6,6 +6,8 @@ versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-26
+
 ### Fixed
 
 - `cache::put_many` with a repeated key keeps its last value, as
